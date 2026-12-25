@@ -1,0 +1,26 @@
+name: boot-test
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -t owui .
+      - name: Permission test
+        run: docker run --rm -v "$PWD:/repo:ro" --entrypoint python owui /repo/tests/test_search.py
+      - name: Boot as non-root within 512MB
+        run: |
+          docker run -d --name app --memory=512m --memory-swap=512m -e WEBUI_SECRET_KEY=test \
+            --entrypoint bash owui -c 'umask 077; echo dummy > /tmp/vault-token; /run-app.sh; exit $?'
+          for i in $(seq 120); do
+            docker exec app curl -fs http://127.0.0.1:8080/health && break
+            [ "$(docker inspect -f '{{.State.Running}}' app)" = true ] || break
+            sleep 5
+          done
+          docker logs app
+          docker stats --no-stream app
+          docker exec app curl -fs http://127.0.0.1:8080/health
+          docker logs app 2>&1 | grep SELFCHECK_OK
