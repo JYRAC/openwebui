@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: openwebui
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    autoDeploy: false
+    healthCheckPath: /gate/healthz
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: NB_HOSTNAME
+        value: "openwebui"
+      - key: OPENBAO_NB_ADDR
+        value: "https://100.125.124.43:8210"
+      - key: GATE_MODE
+        value: "enforce"
+      - key: GATE_POLICY_URL
+        value: "https://gate-allow.jyrac.stki.org/v1/policy"
+      - key: GATE_POLICY_APP
+        value: "openwebui"
+      - key: GATE_DENIED_URL
+        value: "https://gate.jyrac.stki.org/denied"
+      - key: GATE_REDIRECT_URL
+        value: "https://gate.jyrac.stki.org/"
+      - key: WEBUI_URL
+        sync: false
+      - key: OPENID_REDIRECT_URI
+        sync: false
+      - key: CORS_ALLOW_ORIGIN
+        sync: false

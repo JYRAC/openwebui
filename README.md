@@ -11,7 +11,7 @@ Casdoor と同じ外側（ゲート、NetBird、OpenBao Agent、Litestream）に
 - 添付 PDF のフィルター
 
 ## 用意するもの
-- OpenBao `secrets/openwebui/config`: webui_secret_key, oauth_client_id, oauth_client_secret, cf_account_id, cf_api_token, netbird_config_b64
+- OpenBao `secrets/openwebui/config`: webui_secret_key, oauth_client_id, oauth_client_secret, cf_account_id, cf_api_token
 - rclone のバケット: openwebui-db, openwebui-files（平文）, rag-db
 - NetBird ACL: OpenBao、rclone、Casdoor 内部口 A
 - Render の環境変数: Casdoor の render.yaml の GATE_*、NB_HOSTNAME、OPENBAO_NB_ADDR を openwebui 用にする

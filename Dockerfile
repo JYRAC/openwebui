@@ -7,7 +7,7 @@ RUN mkdir nb && mv nbtcp.go nb/ && go mod init gate && go build -trimpath -ldfla
 FROM alpine:3.24 AS tools
 RUN apk add --no-cache curl unzip && mkdir /out && cd /tmp && \
     curl -fsSL https://github.com/benbjohnson/litestream/releases/download/v0.5.17/litestream-0.5.17-linux-x86_64.tar.gz | tar -xz -C /out litestream && \
-    curl -fsSL https://github.com/netbirdio/netbird/releases/download/v0.81.5/netbird_0.81.5_linux_amd64.tar.gz | tar -xz -C /out netbird && \
+    curl -fsSL https://github.com/netbirdio/netbird/releases/download/v0.84.0/netbird_0.84.0_linux_amd64.tar.gz | tar -xz -C /out netbird && \
     curl -fsSL https://github.com/openbao/openbao/releases/download/v2.7.3/openbao_2.7.3_linux_amd64.tar.gz | tar -xz -C /out bao
 
 FROM rclone/rclone:1.76.1 AS rclone

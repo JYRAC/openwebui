@@ -1,0 +1,25 @@
+name: openwebui watchdog
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  watchdog:
+    runs-on: ubuntu-latest
+    env:
+      APP_URL: ${{ vars.APP_URL }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Check health and redeploy
+        run: |
+          [ -n "$APP_URL" ] || { echo "::error::APP_URL が未設定です"; exit 1; }
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 "$APP_URL/gate/healthz") || CODE=000
+          echo "code=$CODE"
+          [ "$CODE" = 503 ] || [ "$CODE" = 000 ] || exit 0
+          LAST=$(gh run list -R "$GITHUB_REPOSITORY" -w deploy-secrets.yml -L 1 --json createdAt -q '.[0].createdAt')
+          if [ -n "$LAST" ] && [ $(( $(date +%s) - $(date -d "$LAST" +%s) )) -lt 1800 ]; then
+            echo "::error::HTTP $CODE。直近30分にデプロイ済みのため再実行しません"; exit 1
+          fi
+          gh workflow run deploy-secrets.yml -R "$GITHUB_REPOSITORY" --ref main
+          echo "::error::HTTP $CODE のため再デプロイしました"; exit 1

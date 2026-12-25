@@ -28,5 +28,7 @@ chown -R app:app $DATA/uploads
   done
 ) &
 /fetch-rag.sh &
+# メモリ使用量（コンテナ全体）を 5 分ごとに記録
+( while sleep 300; do echo "MEM_BYTES=$(cat /sys/fs/cgroup/memory.current 2>/dev/null || echo unknown)"; done ) &
 
 exec litestream replicate -config /etc/litestream.yml -exec /app/gate
