@@ -5,16 +5,22 @@ COPY gate/ ./
 RUN mkdir nb && mv nbtcp.go nb/ && go mod init gate && go build -trimpath -ldflags="-s -w" -o /out/gate . && go build -trimpath -ldflags="-s -w" -o /out/nbtcp ./nb/nbtcp.go
 
 FROM alpine:3.24 AS tools
+ARG LITESTREAM_VERSION=0.5.17
+ARG NETBIRD_VERSION=0.84.0
+ARG BAO_VERSION=2.7.3
 RUN apk add --no-cache curl unzip && mkdir /out && cd /tmp && \
-    curl -fsSL https://github.com/benbjohnson/litestream/releases/download/v0.5.17/litestream-0.5.17-linux-x86_64.tar.gz | tar -xz -C /out litestream && \
-    curl -fsSL https://github.com/netbirdio/netbird/releases/download/v0.84.0/netbird_0.84.0_linux_amd64.tar.gz | tar -xz -C /out netbird && \
-    curl -fsSL https://github.com/openbao/openbao/releases/download/v2.7.3/openbao_2.7.3_linux_amd64.tar.gz | tar -xz -C /out bao
+    curl -fsSL https://github.com/benbjohnson/litestream/releases/download/v${LITESTREAM_VERSION}/litestream-${LITESTREAM_VERSION}-linux-x86_64.tar.gz | tar -xz -C /out litestream && \
+    curl -fsSL https://github.com/netbirdio/netbird/releases/download/v${NETBIRD_VERSION}/netbird_${NETBIRD_VERSION}_linux_amd64.tar.gz | tar -xz -C /out netbird && \
+    curl -fsSL https://github.com/openbao/openbao/releases/download/v${BAO_VERSION}/openbao_${BAO_VERSION}_linux_amd64.tar.gz | tar -xz -C /out bao
 
 FROM rclone/rclone:1.76.1 AS rclone
 
 FROM ghcr.io/open-webui/open-webui:v0.14.3-slim
 USER root
-RUN pip install --no-cache-dir sqlite-vec==0.1.9 sudachipy==0.7.0 sudachidict_small==20261015
+ARG SQLITE_VEC_VERSION=0.1.9
+ARG SUDACHIPY_VERSION=0.7.0
+ARG SUDACHIDICT_VERSION=20261015
+RUN pip install --no-cache-dir sqlite-vec==${SQLITE_VEC_VERSION} sudachipy==${SUDACHIPY_VERSION} sudachidict_small==${SUDACHIDICT_VERSION}
 RUN useradd -m -u 10001 app && useradd -u 10002 syncer && \
     mkdir -p /app/backend/data /var/lib/rag /etc/openbao && \
     chown -R app:app /app/backend/data /app/backend/open_webui/static
