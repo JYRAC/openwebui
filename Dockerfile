@@ -15,7 +15,7 @@ FROM rclone/rclone:1.76.1 AS rclone
 FROM ghcr.io/open-webui/open-webui:v0.14.3-slim
 USER root
 RUN pip install --no-cache-dir sqlite-vec==0.1.9 sudachipy==0.7.0 sudachidict_small==20261015
-RUN useradd -m -u 10001 app && useradd -u 10002 backup && \
+RUN useradd -m -u 10001 app && useradd -u 10002 syncer && \
     mkdir -p /app/backend/data /var/lib/rag /etc/openbao && \
     chown -R app:app /app/backend/data /app/backend/open_webui/static
 COPY --from=tools /out/ /usr/local/bin/
