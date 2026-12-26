@@ -30,6 +30,8 @@ COPY vector/sqlite_vec_db.py /app/backend/open_webui/retrieval/vector/dbs/
 COPY vector/patch.py /tmp/patch_vector.py
 RUN python /tmp/patch_vector.py
 ENV VECTOR_DB=sqlite-vec BYPASS_EMBEDDING_AND_RETRIEVAL=true
+# 組み込みツールは Gemini で返事が空になるので切り、添付の本文は毎回渡す
+ENV DEFAULT_MODEL_METADATA='{"capabilities":{"builtin_tools":false,"file_context":true}}'
 COPY --from=tools /out/ /usr/local/bin/
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 COPY --from=go-build /out/gate /app/gate
