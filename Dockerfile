@@ -41,6 +41,7 @@ COPY openbao/litestream.yml /etc/litestream.yml
 COPY openbao/*.sh /
 COPY openbao/rclone-ca.crt /tmp/rclone-ca.crt
 COPY app/ /opt/ragapp/
+RUN python /opt/ragapp/patch_slim.py
 RUN cat /etc/ssl/certs/ca-certificates.crt /etc/openbao/ca.crt /tmp/rclone-ca.crt | tr -d '\r' > /etc/openbao/s3-trust.crt && \
     sed -i 's/\r$//' /*.sh && chmod 755 /*.sh && chmod 644 /etc/openbao/*
 ENV PYTHONPATH=/opt/ragapp SSL_CERT_FILE=/etc/openbao/s3-trust.crt \

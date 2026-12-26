@@ -11,6 +11,8 @@ jobs:
         run: docker build -t owui .
       - name: Permission test
         run: docker run --rm -v "$PWD:/repo:ro" --entrypoint python owui /repo/tests/test_search.py
+      - name: Attachment filter test
+        run: docker run --rm -v "$PWD:/repo:ro" --entrypoint python owui /repo/tests/test_attach_filter.py
       - name: Boot as non-root within 512MB
         run: |
           docker run -d --name app --memory=512m --memory-swap=512m -e WEBUI_SECRET_KEY=test -e ENABLE_LOGIN_FORM=true -e ENABLE_SIGNUP=true \
@@ -35,4 +37,8 @@ jobs:
             -F file=@/tmp/a.txt | jq -r .id)
           curl -fsS $B/files/$ID/data/content -H "Authorization: Bearer $T" | grep attachment-test-text
           curl -fsS -X DELETE $B/files/$ID -H "Authorization: Bearer $T"
+          echo '%PDF-1.4 dummy' > /tmp/a.pdf
+          ID=$(curl -fsS "$B/files/?process_in_background=false" -H "Authorization: Bearer $T" \
+            -F file=@/tmp/a.pdf | jq -r .id)
+          curl -fsS $B/files/$ID/data/content -H "Authorization: Bearer $T" | grep -F 'モデルへ直接渡します'
           SH
