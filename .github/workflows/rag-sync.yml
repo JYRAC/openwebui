@@ -1,0 +1,36 @@
+name: RAG sync
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      allow_shrink:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: rag-sync
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install
+        run: |
+          set -eu
+          v() { sed -n "s/^ARG $1=//p" Dockerfile; }
+          pip install -q "sqlite-vec==$(v SQLITE_VEC_VERSION)" "sudachipy==$(v SUDACHIPY_VERSION)" \
+            "sudachidict_small==$(v SUDACHIDICT_VERSION)" httpx requests google-auth
+      - name: Test
+        run: python tests/test_sync.py
+      - name: Sync
+        env:
+          GDRIVE_SA_KEY: ${{ secrets.GDRIVE_SA_KEY }}
+          RAG_SOURCE_FOLDER_ID: ${{ secrets.RAG_SOURCE_FOLDER_ID }}
+          RAG_DB_FOLDER_ID: ${{ secrets.RAG_DB_FOLDER_ID }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          ALLOW_SHRINK: ${{ inputs.allow_shrink }}
+        run: python sync/sync.py
