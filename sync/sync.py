@@ -8,6 +8,7 @@ import sqlite_vec
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app'))
+from extract import EXTRACTORS, extract
 from rag_search import tokens
 
 API = 'https://www.googleapis.com/drive/v3'
@@ -27,6 +28,7 @@ class Drive:
         creds = service_account.Credentials.from_service_account_info(
             json.loads(key_json), scopes=['https://www.googleapis.com/auth/drive'])
         self.s = AuthorizedSession(creds)
+        self.skipped = 0  # 対象外の形式
 
     def call(self, step, method, url, **kw):
         r = self.s.request(method, url, timeout=120, **kw)
@@ -52,8 +54,10 @@ class Drive:
         for f in self.children(folder):
             if f['mimeType'] == 'application/vnd.google-apps.folder':
                 yield from self.walk(f['id'])
-            elif f['mimeType'] in EXPORT or f['mimeType'].startswith('text/'):
+            elif f['mimeType'] in EXPORT or f['mimeType'] in EXTRACTORS or f['mimeType'].startswith('text/'):
                 yield f
+            else:
+                self.skipped += 1
 
     def text(self, f):
         if f['mimeType'] in EXPORT:
@@ -61,6 +65,12 @@ class Drive:
                           params={'mimeType': EXPORT[f['mimeType']]})
         else:
             r = self.call('取得', 'GET', f"{API}/files/{f['id']}", params={**ALL, 'alt': 'media'})
+        if f['mimeType'] in EXTRACTORS:
+            try:
+                return extract(f['mimeType'], r.content)
+            except Exception as e:  # 壊れている、暗号化されている等。名前は出さない
+                print(f'抽出に失敗した文書があります: {type(e).__name__}', file=sys.stderr)
+                return ''
         return r.content.decode('utf-8-sig', errors='replace')
 
     def editors(self, f):
@@ -139,7 +149,7 @@ def main():
     docs = [(f['id'], f['name'], f.get('webViewLink', ''), drive.text(f), drive.editors(f))
             for f in drive.walk(source)]
     if not docs:
-        raise SystemExit('文書が 0 件です。フォルダIDと共有設定を確認してください。')
+        raise SystemExit(f'対象の文書が 0 件です(対象外の形式: {drive.skipped} 件)。フォルダIDと共有設定を確認してください。')
     with tempfile.TemporaryDirectory() as tmp:
         cache = {}
         old_id = drive.find(target, 'rag.db')
@@ -154,7 +164,9 @@ def main():
         drive.upload(target, 'rag.db', data)
         drive.upload(target, 'manifest.json', json.dumps(manifest).encode())
     hidden = sum(1 for d in docs if not d[4])
-    print(f'OK documents={len(docs)} new_chunks={embedded} without_editors={hidden}')
+    empty = sum(1 for d in docs if not d[3].strip())
+    print(f'OK documents={len(docs)} new_chunks={embedded} without_editors={hidden} '
+          f'empty_text={empty} skipped={drive.skipped}')
 
 
 if __name__ == '__main__':

@@ -15,3 +15,15 @@ assert [r['name'] for r in rag_search.query(['経費'], [1, 0], 'a@x')] == ['経
 assert rag_search.query(['経費'], [1, 0], 'b@x') == []
 assert len(sync.split('あ' * 2000)) == 3
 print('OK')
+
+import io, docx, openpyxl, pptx
+from extract import OOXML, extract
+def saved(obj):
+    b = io.BytesIO(); obj.save(b); return b.getvalue()
+w = docx.Document(); w.add_paragraph('事業報告'); w.add_table(rows=1, cols=1).cell(0, 0).text = '表の中身'
+assert extract(OOXML + 'wordprocessingml.document', saved(w)) == '事業報告\n表の中身'
+x = openpyxl.Workbook(); x.active.append(['予算', 100])
+assert '予算\t100' in extract(OOXML + 'spreadsheetml.sheet', saved(x))
+s = pptx.Presentation(); s.slides.add_slide(s.slide_layouts[0]).shapes.title.text = '発表'
+assert extract(OOXML + 'presentationml.presentation', saved(s)) == '発表'
+print('EXTRACT_OK')
