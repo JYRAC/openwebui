@@ -40,5 +40,10 @@ jobs:
           echo '%PDF-1.4 dummy' > /tmp/a.pdf
           ID=$(curl -fsS "$B/files/?process_in_background=false" -H "Authorization: Bearer $T" \
             -F file=@/tmp/a.pdf | jq -r .id)
-          curl -fsS $B/files/$ID/data/content -H "Authorization: Bearer $T" | grep -F 'モデルへ直接渡します'
+          OUT=$(curl -fsS $B/files/$ID/data/content -H "Authorization: Bearer $T")
+          echo "$OUT"
+          echo "$OUT" | grep -F 'モデルへ直接渡します'
           SH
+      - name: App logs on failure
+        if: failure()
+        run: docker logs app 2>&1 | grep -E -A3 'ERROR|Error' | tail -60

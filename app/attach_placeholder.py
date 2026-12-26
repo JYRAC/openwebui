@@ -1,4 +1,4 @@
-from langchain_core.documents import Document
+from open_webui.retrieval.loaders.base import Document
 
 
 class PlaceholderLoader:
