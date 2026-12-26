@@ -1,0 +1,26 @@
+name: Gate test
+on:
+  push:
+    paths: ["gate/**", ".github/workflows/gate-test.yml"]
+  pull_request:
+    paths: ["gate/**", ".github/workflows/gate-test.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: go vet / go test
+        env:
+          GOTOOLCHAIN: auto
+          CGO_ENABLED: "1"
+        run: |
+          set -eu
+          mkdir -p /tmp/gate && cp gate/*.go /tmp/gate/ && rm /tmp/gate/nbtcp.go
+          cd /tmp/gate
+          go mod init gate
+          go vet ./...
+          go test -race -count=1 ./...

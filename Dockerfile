@@ -2,6 +2,7 @@ FROM golang:1.27-alpine AS go-build
 ENV CGO_ENABLED=0 GOTOOLCHAIN=auto
 WORKDIR /src
 COPY gate/ ./
+RUN rm -f ./*_test.go
 RUN mkdir nb && mv nbtcp.go nb/ && go mod init gate && go build -trimpath -ldflags="-s -w" -o /out/gate . && go build -trimpath -ldflags="-s -w" -o /out/nbtcp ./nb/nbtcp.go
 
 FROM alpine:3.24 AS tools
@@ -24,6 +25,11 @@ RUN pip install --no-cache-dir sqlite-vec==${SQLITE_VEC_VERSION} sudachipy==${SU
 RUN useradd -m -u 10001 app && useradd -u 10002 syncer && \
     mkdir -p /app/backend/data /var/lib/rag /etc/openbao && \
     chown -R app:app /app/backend/data /app/backend/open_webui/static
+# 添付は全文をモデルに渡す。ベクトルDBは削除などで参照されるので sqlite-vec を置く
+COPY vector/sqlite_vec_db.py /app/backend/open_webui/retrieval/vector/dbs/
+COPY vector/patch.py /tmp/patch_vector.py
+RUN python /tmp/patch_vector.py
+ENV VECTOR_DB=sqlite-vec BYPASS_EMBEDDING_AND_RETRIEVAL=true
 COPY --from=tools /out/ /usr/local/bin/
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 COPY --from=go-build /out/gate /app/gate
