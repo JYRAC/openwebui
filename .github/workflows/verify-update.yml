@@ -8,7 +8,7 @@ on:
       dry_run:
         description: "true = 検査だけ(デプロイもマージもしない)"
         type: boolean
-        default: true
+        default: false
       pr:
         description: "PR番号(空なら条件に合う最も古いPR)"
         type: string
