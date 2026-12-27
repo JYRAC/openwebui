@@ -5,7 +5,7 @@ COPY gate/ ./
 RUN rm -f ./*_test.go
 RUN mkdir nb && mv nbtcp.go nb/ && go mod init gate && go build -trimpath -ldflags="-s -w" -o /out/gate . && go build -trimpath -ldflags="-s -w" -o /out/nbtcp ./nb/nbtcp.go
 
-FROM alpine:3.24 AS tools
+FROM alpine:3.25 AS tools
 ARG LITESTREAM_VERSION=0.5.17
 ARG NETBIRD_VERSION=0.84.0
 ARG BAO_VERSION=2.7.4
