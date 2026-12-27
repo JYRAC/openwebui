@@ -1,0 +1,98 @@
+name: Verify and merge dependency update
+# Renovate の PR を候補としてデプロイし、合格ならマージ、不合格なら main に戻す。
+# 自動で扱うのは、DB に影響しない更新(OpenBao、NetBird、ビルド用イメージ)だけ。
+# Open WebUI、Litestream、Sudachi などは、控えを取って手動で確認する。
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "true = 検査だけ(デプロイもマージもしない)"
+        type: boolean
+        default: true
+      pr:
+        description: "PR番号(空なら条件に合う最も古いPR)"
+        type: string
+        default: ""
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+concurrency:
+  group: verify-update
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Verify candidate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          SERVICE: ${{ secrets.RENDER_OPENWEBUI_SERVICE_ID }}
+          APP_URL: ${{ vars.APP_URL }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          PR_INPUT: ${{ inputs.pr }}
+        run: |
+          set -euo pipefail
+          API=https://api.github.com/repos/$GITHUB_REPOSITORY
+          gh_api() { curl -sf -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$@"; }
+          ALLOWED='^[+-](ARG (BAO_VERSION|NETBIRD_VERSION)=|FROM (golang:|alpine:|rclone/rclone:))'
+
+          PRS="${PR_INPUT:-$(gh_api "$API/pulls?state=open&sort=created&direction=asc&per_page=50" \
+            | jq -r '.[] | select(.user.login=="renovate[bot]") | .number')}"
+          PR=""
+          for n in $PRS; do
+            J=$(gh_api "$API/pulls/$n")
+            HEAD=$(jq -r .head.sha <<<"$J")
+            F=$(gh_api "$API/pulls/$n/files?per_page=100")
+            skip() { echo "skip #$n: $1"; }
+            [ "$(jq -r .user.login <<<"$J")" = 'renovate[bot]' ] && [ "$(jq -r .head.repo.full_name <<<"$J")" = "$GITHUB_REPOSITORY" ] || { skip 'not from renovate'; continue; }
+            jq -e '.labels[]? | select(.name=="major")' <<<"$J" >/dev/null && { skip 'major update'; continue; }
+            [ "$(jq -r 'map(.filename) | join(",")' <<<"$F")" = Dockerfile ] || { skip 'changes other files'; continue; }
+            BAD=$(jq -r '.[0].patch // "?"' <<<"$F" | grep -E '^([+-]|\?)' | grep -vE "$ALLOWED" || true)
+            [ -z "$BAD" ] || { skip 'manual review needed'; continue; }
+            [ "$(gh_api "$API/compare/main...$HEAD" | jq -r .behind_by)" = 0 ] || { skip 'behind main'; continue; }
+            [ "$(gh_api "$API/actions/workflows/boot-test.yml/runs?head_sha=$HEAD&per_page=1" | jq -r '.workflow_runs[0].conclusion // empty')" = success ] || { skip 'boot-test not green'; continue; }
+            PR=$n; break
+          done
+          [ -n "$PR" ] || { echo "no PR is ready"; exit 0; }
+          echo "selected #$PR ($HEAD)"
+          [ "$DRY_RUN" != true ] || { echo "dry run: nothing changed"; exit 0; }
+          [ -n "$APP_URL" ] || { echo "::error::APP_URL が未設定です"; exit 1; }
+
+          BASE=$(gh_api "$API/commits/main" | jq -r .sha)
+          deploy() { # sha。デプロイして live と応答を確かめる
+            local t0 st="" i ok=0
+            t0=$(date -u -d '-30 seconds' +%Y-%m-%dT%H:%M:%SZ)
+            gh_api -X POST "$API/actions/workflows/deploy-secrets.yml/dispatches" \
+              -d "$(jq -n --arg c "$1" '{ref:"main",inputs:{commit:$c,wrap_ttl:"1500s"}}')"
+            for i in $(seq 75); do
+              sleep 20
+              st=$(curl -sf -H "Authorization: Bearer $RENDER_API_KEY" "https://api.render.com/v1/services/$SERVICE/deploys?limit=10" \
+                | jq -r --arg c "$1" --arg t "$t0" '[.[] | (.deploy // .) | select(.commit.id==$c and .createdAt>=$t)] | sort_by(.createdAt) | last | .status // empty') || st=""
+              case "$st" in
+                live) break ;;
+                build_failed|update_failed|canceled|pre_deploy_failed|deactivated) return 1 ;;
+              esac
+            done
+            [ "$st" = live ] || return 1
+            for i in $(seq 10); do
+              if [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "${APP_URL%/}/gate/healthz")" = 200 ]; then ok=$((ok+1)); else ok=0; fi
+              [ "$ok" -ge 4 ] && return 0
+              sleep 30
+            done
+            return 1
+          }
+          comment() { gh_api -X POST "$API/issues/$PR/comments" -d "$(jq -n --arg b "$1" '{body:$b}')" >/dev/null || true; }
+
+          if deploy "$HEAD"; then
+            gh_api -X PUT "$API/pulls/$PR/merge" -d "$(jq -n --arg s "$HEAD" '{merge_method:"squash",sha:$s}')" >/dev/null
+            comment "検証に合格したのでマージしました。"
+            exit 0
+          fi
+          if deploy "$BASE"; then R="元のコミットに戻しました。"; else R="戻しも失敗しました。Render を確認してください。"; fi
+          comment "検証に失敗したため、この PR を閉じます。$R"
+          gh_api -X PATCH "$API/pulls/$PR" -d '{"state":"closed"}' >/dev/null || true
+          echo "::error::update failed. $R"
+          exit 1

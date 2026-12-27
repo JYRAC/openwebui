@@ -1,5 +1,5 @@
 """権限つきハイブリッド検索。rag.db は読み取り専用で開く。"""
-import asyncio, json, os, re, sqlite3, time, unicodedata
+import asyncio, json, logging, os, re, sqlite3, time, unicodedata
 from contextlib import closing
 from functools import lru_cache
 
@@ -9,6 +9,8 @@ from sudachipy import Dictionary, SplitMode
 
 DIR = os.environ.get('RAG_DIR', '/var/lib/rag')
 MAX_AGE = 6 * 3600
+# httpx の情報ログは URL(Cloudflare のアカウント ID を含む)を出すので止める
+logging.getLogger('httpx').setLevel(logging.WARNING)
 
 
 @lru_cache(maxsize=1)
