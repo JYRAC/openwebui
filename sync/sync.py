@@ -8,6 +8,7 @@ import sqlite_vec
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'app'))
+import casdoor
 from extract import EXTRACTORS, extract
 from rag_search import tokens
 
@@ -123,16 +124,18 @@ def previous(path):
     return count, cache
 
 
-def build(path, docs, cache, embedder=embed):
-    """docs: (id, name, link, text, editors) の一覧。"""
+def build(path, docs, cache, members, embedder=embed):
+    """docs: (id, name, link, text, editors) の一覧。members: casdoor.memberships の結果。"""
     db = sqlite3.connect(path)
     db.executescript((ROOT / 'app/schema.sql').read_text())
     new = list(dict.fromkeys(c for d in docs for c in split(d[3]) if c not in cache))
     cache = {**cache, **dict(zip(new, embedder(new)))}
+    emails, pairs = members
+    db.executemany('INSERT INTO users VALUES (?)', [(e,) for e in emails])
+    db.executemany('INSERT INTO user_groups VALUES (?,?)', list(pairs))
     for doc_id, name, link, text, editors in docs:
         db.execute('INSERT INTO documents VALUES (?,?,?)', (doc_id, name, link))
         for email in editors:
-            db.execute('INSERT OR IGNORE INTO users VALUES (?)', (email,))
             db.execute('INSERT OR IGNORE INTO document_acl VALUES (?,?)', (doc_id, email))
         for chunk in split(text):
             cid = db.execute('INSERT INTO chunks(document_id, content, embedding) VALUES (?,?,?)',
@@ -146,6 +149,7 @@ def build(path, docs, cache, embedder=embed):
 def main():
     drive = Drive(os.environ['GDRIVE_SA_KEY'])
     source, target = os.environ['RAG_SOURCE_FOLDER_ID'], os.environ['RAG_DB_FOLDER_ID']
+    members = casdoor.fetch()  # 失敗したら、ここで止める
     docs = [(f['id'], f['name'], f.get('webViewLink', ''), drive.text(f), drive.editors(f))
             for f in drive.walk(source)]
     if not docs:
@@ -158,7 +162,7 @@ def main():
             count, cache = previous(f'{tmp}/old.db')
             if len(docs) < count * 0.7 and os.environ.get('ALLOW_SHRINK') != 'true':
                 raise SystemExit('文書が 3 割超減りました。意図した削除なら allow_shrink を付けて再実行してください。')
-        embedded = build(f'{tmp}/rag.db', docs, cache)
+        embedded = build(f'{tmp}/rag.db', docs, cache, members)
         data = Path(tmp, 'rag.db').read_bytes()
         manifest = {'synced_at': int(time.time()), 'sha256': hashlib.sha256(data).hexdigest()}
         drive.upload(target, 'rag.db', data)
@@ -166,7 +170,7 @@ def main():
     hidden = sum(1 for d in docs if not d[4])
     empty = sum(1 for d in docs if not d[3].strip())
     print(f'OK documents={len(docs)} new_chunks={embedded} without_editors={hidden} '
-          f'empty_text={empty} skipped={drive.skipped}')
+          f'empty_text={empty} skipped={drive.skipped} users={len(members[0])} memberships={len(members[1])}')
 
 
 if __name__ == '__main__':

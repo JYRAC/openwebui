@@ -9,6 +9,7 @@ on:
         default: false
 permissions:
   contents: read
+  id-token: write # OpenBao への OIDC ログイン
 concurrency:
   group: rag-sync
 jobs:
@@ -26,6 +27,15 @@ jobs:
             "python-docx==1.2.0" "openpyxl==3.1.5" "python-pptx==1.0.2" "pypdf==6.21.4"
       - name: Test
         run: python tests/test_sync.py
+      - name: Connect to NetBird
+        env:
+          NB_SETUP_KEY_ACTIONS: ${{ secrets.NETBIRD_SETUP_KEY_ACTIONS }}
+        run: |
+          set -eu
+          export NB_VER="$(sed -n 's/^ARG NETBIRD_VERSION=//p' Dockerfile)"
+          sh sync/scripts/netbird-up.sh
+          . sync/netbird/hosts.env
+          printf '%s %s\n%s %s\n' "$OPENBAO_NB_IP" "$OPENBAO_NB_NAME" "$CASDOOR_NB_IP" "$CASDOOR_NB_NAME" | sudo tee -a /etc/hosts >/dev/null
       - name: Sync
         env:
           GDRIVE_SA_KEY: ${{ secrets.GDRIVE_SA_KEY }}
@@ -34,4 +44,8 @@ jobs:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           ALLOW_SHRINK: ${{ inputs.allow_shrink }}
+          SYNC_CA_FILE: sync/netbird/ca.crt
         run: python sync/sync.py
+      - name: Disconnect NetBird
+        if: always()
+        run: sudo netbird down >/dev/null 2>&1 || true
