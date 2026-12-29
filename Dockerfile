@@ -7,7 +7,7 @@ RUN mkdir nb && mv nbtcp.go nb/ && go mod init gate && go build -trimpath -ldfla
 
 FROM alpine:3.25 AS tools
 ARG LITESTREAM_VERSION=0.5.17
-ARG NETBIRD_VERSION=0.84.0
+ARG NETBIRD_VERSION=0.86.0
 ARG BAO_VERSION=2.7.4
 RUN apk add --no-cache curl unzip && mkdir /out && cd /tmp && \
     curl -fsSL https://github.com/benbjohnson/litestream/releases/download/v${LITESTREAM_VERSION}/litestream-${LITESTREAM_VERSION}-linux-x86_64.tar.gz | tar -xz -C /out litestream && \
