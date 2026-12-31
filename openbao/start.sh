@@ -27,9 +27,22 @@ s3 copy s3:openwebui-files $DATA/uploads
 echo "START: 添付の取得が終わりました"
 chown -R app:app $DATA/uploads
 
+# 添付のアップロード: ローカルに変化があったときだけ同期する(毎分の問い合わせで通信量を使わないため)。
+# 念のため 6 時間に 1 回は、変化がなくても同期する。添付は作成後に中身が変わらないので、比較はサイズだけ。
 (
+  last=""
+  n=0
   while true; do
-    s3 sync --skip-links $DATA/uploads s3:openwebui-files || echo "UPLOAD_SYNC_FAILED" >&2
+    now=$(find $DATA/uploads -type f -printf '%P %s %T@\n' | sort | sha256sum) || now="error-$n"
+    if [ "$now" != "$last" ] || [ $((n % 360)) -eq 0 ]; then
+      if s3 sync --size-only --skip-links $DATA/uploads s3:openwebui-files; then
+        last=$now
+      else
+        echo "UPLOAD_SYNC_FAILED" >&2
+        last=""
+      fi
+    fi
+    n=$((n + 1))
     sleep 60
   done
 ) &
