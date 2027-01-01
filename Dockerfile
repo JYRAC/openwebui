@@ -6,7 +6,7 @@ RUN rm -f ./*_test.go
 RUN mkdir nb && mv nbtcp.go nb/ && go mod init gate && go build -trimpath -ldflags="-s -w" -o /out/gate . && go build -trimpath -ldflags="-s -w" -o /out/nbtcp ./nb/nbtcp.go
 
 FROM alpine:3.25 AS tools
-ARG LITESTREAM_VERSION=0.5.17
+ARG LITESTREAM_VERSION=0.5.22
 ARG NETBIRD_VERSION=0.86.1
 ARG BAO_VERSION=2.7.4
 RUN apk add --no-cache curl unzip && mkdir /out && cd /tmp && \
